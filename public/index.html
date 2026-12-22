@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="id">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PELER-SUPER</title>
+<link rel="icon" href="/logo.svg">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@100..125,400..800&display=swap">
+<style>
+:root{--bg:#000;--panel:#121212;--line:#2c2c2c;--mute:#9a9a9a;--ink:#fff}
+*{box-sizing:border-box;margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.6 Archivo,system-ui,sans-serif;color-scheme:dark}
+.wrap{max-width:1080px;margin:auto;padding:24px 20px 56px}
+header{display:flex;align-items:center;gap:12px;font-weight:700}
+header img{width:36px;height:36px;border-radius:8px;border:1px solid var(--line)}
+header a{margin-left:auto;color:var(--mute);text-decoration:none}
+h1{font-size:clamp(36px,9vw,88px);line-height:1;font-stretch:125%;font-weight:800;margin:48px 0 16px;letter-spacing:-.02em}
+.lead{color:var(--mute);max-width:52ch;margin-bottom:32px}
+.bench{display:grid;gap:24px;border-top:2px solid var(--ink);padding-top:24px}
+@media(min-width:820px){.bench{grid-template-columns:220px 1fr 1fr}}
+nav{display:flex;flex-wrap:wrap;gap:6px;align-content:start}
+@media(min-width:820px){nav{flex-direction:column;flex-wrap:nowrap;gap:0}}
+h2{font-size:13px;color:var(--mute);width:100%;margin:12px 0 4px;font-weight:600}
+nav button{background:none;border:1px solid var(--line);color:var(--ink);font:inherit;text-align:left;padding:5px 12px;cursor:pointer}
+@media(min-width:820px){nav button{border-color:transparent}}
+nav button[aria-current=true]{background:var(--ink);color:var(--bg);font-weight:700}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+h3{font-size:24px;font-stretch:125%}
+form p{color:var(--mute);margin-bottom:12px}
+label{display:block;font-size:13px;color:var(--mute);margin:10px 0 2px}
+input,textarea{width:100%;background:var(--panel);color:var(--ink);border:0;border-bottom:2px solid var(--line);padding:10px;font:inherit}
+input:focus,textarea:focus{border-color:var(--ink);outline:0}
+.go{margin-top:16px;width:100%;background:var(--ink);color:var(--bg);border:0;font:700 16px Archivo,system-ui,sans-serif;padding:14px;cursor:pointer}
+.go:disabled{opacity:.5}
+figure{background:var(--panel);min-height:280px;display:grid;place-items:center;padding:16px;text-align:center;color:var(--mute)}
+figure img{max-width:100%;max-height:520px}
+pre{background:var(--panel);padding:12px;margin-top:10px;font-size:12px;white-space:pre-wrap;word-break:break-all}
+.copy{background:none;border:1px solid var(--line);color:var(--ink);font:inherit;font-size:13px;padding:4px 12px;margin-top:6px;cursor:pointer}
+footer{margin-top:48px;color:var(--mute);font-size:13px}
+</style>
+</head>
+<body>
+<div class="wrap">
+<header><img src="/logo.svg" alt="">PELER-SUPER<a href="/api">Daftar endpoint</a></header>
+<h1>Gambar jadi<br>lewat satu link.</h1>
+<p class="lead">API milik MIKU-BOT untuk stiker, kartu, quote, dan konversi media. Pilih fitur, isi kolomnya, lalu lihat hasilnya.</p>
+<main class="bench">
+<nav id="nav" aria-label="Fitur"></nav>
+<form id="form">
+<h3 id="title"></h3><p id="desc"></p>
+<div id="fields"></div>
+<button class="go" id="go">Buat gambar</button>
+<pre id="url"></pre><button type="button" class="copy" id="copy">Salin link</button>
+</form>
+<figure id="out" aria-live="polite">Hasil muncul di sini.</figure>
+</main>
+<footer>Semua fitur memakai GET, kecuali leaderboard yang memakai POST.</footer>
+</div>
+<script>
+const O=location.origin, A=O+'/logo.png', M=O+'/img/day.jpg';
+// [nama, judul, penjelasan, {parameter: contoh}]
+const groups={
+ 'Stiker dan teks':[
+  ['brat','Brat','Teks bergaya brat.',{text:'halo semua'}],
+  ['balogo','Logo Blue Archive','Logo dua kata.',{textL:'Peler',textR:'Super'}],
+  ['subtitle','Subtitle','Teks di atas gambar.',{image:M,text:'Selamat pagi'}],
+  ['emoji-mockup','Jendela kode','Kode di dalam jendela.',{text:'console.log("halo")',title:'index.js'}]],
+ 'Quote dan sosial':[
+  ['qc','Quote chat','Gelembung chat.',{name:'Miku',message:'Halo!',avatar:A}],
+  ['ttqc','Komentar TikTok','Komentar ala TikTok.',{name:'Miku',message:'Keren banget',avatar:A}],
+  ['storygram','Story','Story ala Instagram.',{username:'miku',caption:'Hari ini',avatar:A,media:M}],
+  ['gramcard','Postingan','Postingan ala Instagram.',{username:'miku',avatar:A,media:M}],
+  ['quotes-anime','Quote anime','Kartu kutipan.',{character:'Miku',anime:'Vocaloid',episode:'1',quotes:'Terus bernyanyi.',image:M}]],
+ 'Kartu bot':[
+  ['profile','Profil','Kartu profil pengguna.',{name:'Miku',level:'5',xp:'40',maxXp:'100',avatar:A}],
+  ['levelup','Naik level','Ucapan naik level.',{name:'Miku',oldLevel:'4',newLevel:'5',avatar:A}],
+  ['rank','Rank','Kartu peringkat.',{displayName:'Miku',username:'miku',level:'5',rank:'1',currentXP:'40',requiredXP:'100',avatar:A}],
+  ['leaderboard','Leaderboard','Papan peringkat, dikirim sebagai JSON.',{body:JSON.stringify({header:{title:'Grup Miku',image:A,subtitle:'2 anggota'},players:[{displayName:'Miku',username:'miku',level:5,xp:400,rank:1,avatar:A},{displayName:'Rin',username:'rin',level:3,xp:250,rank:2,avatar:A}]},null,1)}],
+  ['leave','Anggota keluar','Gambar perpisahan.',{avatar:A}]],
+ 'Media':[
+  ['compress','Kompres','Gambar menjadi WebP kecil.',{url:M}],
+  ['convert','Ke WebP','Gambar atau video menjadi WebP.',{url:M}],
+  ['webp-to-image','WebP ke PNG','Isi dengan link file WebP.',{url:'',format:'png'}]]
+};
+const $=id=>document.getElementById(id);
+let cur, last;
+const post=()=>cur[0]==='leaderboard';
+function link(){
+  const q=new URLSearchParams();
+  if(!post()) new FormData($('form')).forEach((v,k)=>v&&q.append(k,v));
+  return O+'/api/'+cur[0]+(q.size?'?'+q:'');
+}
+function pick(e,btn){
+  cur=e;
+  document.querySelectorAll('nav button').forEach(b=>b.setAttribute('aria-current',b===btn));
+  $('title').textContent=e[1]; $('desc').textContent=e[2];
+  $('fields').replaceChildren(...Object.entries(e[3]).map(([k,v])=>{
+    const l=document.createElement('label'), i=document.createElement(k==='body'?'textarea':'input');
+    l.textContent=k; i.name=k; i.value=v; if(k==='body') i.rows=10;
+    l.append(i); return l;
+  }));
+  $('url').textContent=link(); $('out').textContent='Hasil muncul di sini.';
+}
+for(const [g,list] of Object.entries(groups)){
+  const h=document.createElement('h2'); h.textContent=g; $('nav').append(h);
+  for(const e of list){
+    const b=document.createElement('button'); b.type='button'; b.textContent=e[1];
+    b.onclick=()=>pick(e,b); $('nav').append(b);
+  }
+}
+$('form').oninput=()=>$('url').textContent=link();
+$('form').onsubmit=async ev=>{
+  ev.preventDefault();
+  const name=cur[0];
+  $('go').disabled=true; $('out').textContent='Sedang membuat gambar...';
+  try{
+    const r=await fetch(link(),post()?{method:'POST',headers:{'Content-Type':'application/json'},body:$('fields').querySelector('textarea').value}:{});
+    if(!r.ok){const j=await r.json().catch(()=>({}));throw new Error(j.detail||j.error||'kode '+r.status)}
+    const blob=await r.blob();
+    if(name!==cur[0]) return;
+    if(last) URL.revokeObjectURL(last);
+    const img=new Image(); img.alt='Hasil '+cur[1]; img.src=last=URL.createObjectURL(blob);
+    $('out').replaceChildren(img);
+  }catch(err){$('out').textContent='Gagal: '+err.message+'. Periksa isian lalu coba lagi.'}
+  finally{$('go').disabled=false}
+};
+$('copy').onclick=()=>navigator.clipboard.writeText(link()).then(()=>{$('copy').textContent='Tersalin';setTimeout(()=>$('copy').textContent='Salin link',1500)});
+pick(groups['Stiker dan teks'][0],document.querySelector('nav button'));
+</script>
+</body>
+</html>

@@ -1,0 +1,14 @@
+{
+  "rewrites": [
+    {
+      "source": "/api/:_route",
+      "destination": "/api?_route=:_route"
+    }
+  ],
+  "functions": {
+    "api/index.js": {
+      "includeFiles": "{fonts,assets}/**",
+      "maxDuration": 60
+    }
+  }
+}
