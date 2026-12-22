@@ -4,46 +4,15 @@ const path = require("path");
 
 // ========== SETTINGS ==========
 const settings = {
-  canvasWidth: 1600,
-  canvasHeight: 600,
-  accentColor: "#f5c518",
+  width: 1600,
+  height: 600,
+  imageWidth: 820, // gambar mengisi sisi kiri, teks di sisi kanan
+  textX: 860,
+  textWidth: 680,
+  maxLines: 5,
   bgColor: "#0d0d0d",
-  textColor: {
-    character: "#f5c518",
-    anime: "#ffffff",
-    episode: "#aaaaaa",
-    label: "#f5c518",
-    quotes: "#eeeeee",
-  },
-  accentBar: {
-    width: 6,
-    height: 480,
-    x: 560,
-  },
-  textX: 590,
-  layout: {
-    characterY: 100,
-    animeY: 165,
-    episodeY: 215,
-    dividerY: 265,
-    labelY: 285,
-    quotesStartY: 320,
-    quotesLineHeight: 40,
-  },
-  font: {
-    character: 44,
-    anime: 34,
-    episode: 26,
-    label: 22,
-    quotes: 28,
-  },
-  quotesMaxChars: 55,
-  quotesMaxLines: 3,
+  accentColor: "#f5c518",
 };
-
-// ========== PATH ASET ==========
-const ASSET_DIR = path.join(process.cwd(), "assets/balogo");
-const p = (f) => path.join(ASSET_DIR, f);
 
 // ========== FONT LOADING ==========
 let hasEmojiFont = false;
@@ -61,48 +30,38 @@ try {
 const F = (size, bold = true) =>
   `${bold ? "bold" : "normal"} ${size}px ${hasEmojiFont ? "'InterBold','NotoColorEmoji'" : "InterBold"}`;
 
-// ========== TEXT WRAP ==========
-function wrapText(text, maxChars, maxLines) {
-  const words = text.split(" ");
+// ========== HELPER TEKS ==========
+// Membungkus teks berdasarkan lebar asli huruf, diberi "…" bila terpotong.
+function wrapText(ctx, text, maxWidth, maxLines) {
   const lines = [];
-  let current = "";
-
-  for (const word of words) {
-    if (lines.length >= maxLines) break;
-    const candidate = current ? `${current} ${word}` : word;
-    if (candidate.length <= maxChars) {
-      current = candidate;
-    } else {
-      if (current) lines.push(current);
-      current = word.slice(0, maxChars);
+  let line = "";
+  for (let word of String(text).split(/\s+/).filter(Boolean)) {
+    const next = line ? `${line} ${word}` : word;
+    if (ctx.measureText(next).width <= maxWidth) { line = next; continue; }
+    if (line) lines.push(line);
+    while (word.length > 1 && ctx.measureText(word).width > maxWidth) {
+      let cut = word.length - 1;
+      while (cut > 1 && ctx.measureText(word.slice(0, cut)).width > maxWidth) cut--;
+      lines.push(word.slice(0, cut));
+      word = word.slice(cut);
     }
+    line = word;
   }
-
-  if (current && lines.length < maxLines) {
-    lines.push(current);
+  if (line) lines.push(line);
+  if (lines.length > maxLines) {
+    lines.length = maxLines;
+    lines[maxLines - 1] = lines[maxLines - 1].slice(0, -2) + "…";
   }
-
-  return lines.slice(0, maxLines);
+  return lines;
 }
 
-// ========== GRADIENT OVERLAY ==========
-function drawGradientOverlay(ctx, xStart, width, height, bgColor) {
-  const grad = ctx.createLinearGradient(xStart, 0, xStart + width, 0);
-  grad.addColorStop(0, bgColor + "00");
-  grad.addColorStop(1, bgColor + "ff");
-  ctx.fillStyle = grad;
-  ctx.fillRect(xStart, 0, width, height);
-}
-
-// ========== DROP SHADOW HELPER ==========
-function withShadow(ctx, fn, { color = "rgba(0,0,0,0.7)", blur = 8, offsetX = 2, offsetY = 2 } = {}) {
-  ctx.save();
-  ctx.shadowColor = color;
-  ctx.shadowBlur = blur;
-  ctx.shadowOffsetX = offsetX;
-  ctx.shadowOffsetY = offsetY;
-  fn();
-  ctx.restore();
+// Satu baris; ukuran huruf mengecil bila teks terlalu panjang.
+function fitText(ctx, text, y, size, bold, color) {
+  let s = size;
+  ctx.font = F(s, bold);
+  while (s > 20 && ctx.measureText(text).width > settings.textWidth) ctx.font = F(--s, bold);
+  ctx.fillStyle = color;
+  ctx.fillText(wrapText(ctx, text, settings.textWidth, 1)[0] || "", settings.textX, y);
 }
 
 // ========== MAIN HANDLER ==========
@@ -115,114 +74,62 @@ module.exports = async (req, res) => {
     const {
       character = "Lelouch vi Britannia",
       anime = "Code Geass: Lelouch of the Rebellion",
-      episode = "Episode 1 – The Day a New Demon Was Born",
+      episode = "",
       quotes = "The only ones who should kill are those who are prepared to be killed.",
       image: imageUrl = "",
       bg = settings.bgColor,
       accent = settings.accentColor,
     } = req.query;
 
-    const {
-      canvasWidth,
-      canvasHeight,
-      textX,
-      layout,
-      font,
-      accentBar,
-      quotesMaxChars,
-      quotesMaxLines,
-    } = settings;
+    const hex = /^#[0-9A-Fa-f]{6}$/;
+    const accentColor = hex.test(accent) ? accent : settings.accentColor;
+    const bgColor = hex.test(bg) ? bg : settings.bgColor;
+    const { width, height, imageWidth, textX, textWidth, maxLines } = settings;
 
-    const accentColor = /^#[0-9A-Fa-f]{3,8}$/.test(accent) ? accent : settings.accentColor;
-    const bgColor = /^#[0-9A-Fa-f]{3,8}$/.test(bg) ? bg : settings.bgColor;
-
-    // ---- Canvas setup ----
-    const canvas = createCanvas(canvasWidth, canvasHeight);
+    const canvas = createCanvas(width, height);
     const ctx = canvas.getContext("2d");
-
-    // 1. Fill background
     ctx.fillStyle = bgColor;
-    ctx.fillRect(0, 0, canvasWidth, canvasHeight);
+    ctx.fillRect(0, 0, width, height);
 
-    // 2. Draw character image
+    // Gambar mengisi penuh area kiri (crop, tidak gepeng)
     if (imageUrl) {
       try {
         const img = await loadImage(imageUrl);
-        const scale = canvasHeight / img.height;
-        const charImgWidth = Math.round(img.width * scale);
-        ctx.drawImage(img, 0, 0, charImgWidth, canvasHeight);
+        const scale = Math.max(imageWidth / img.width, height / img.height);
+        const sw = imageWidth / scale;
+        const sh = height / scale;
+        // potret: condong ke atas supaya wajah tidak terpotong
+        ctx.drawImage(img, (img.width - sw) / 2, (img.height - sh) * 0.2, sw, sh, 0, 0, imageWidth, height);
       } catch (e) {
         console.warn("[quotesanime] Failed to load image:", e.message);
       }
     }
 
-    // 3. Gradient overlay
-    const gradWidth = 900;
-    const gradStartX = canvasWidth - gradWidth;
-    drawGradientOverlay(ctx, gradStartX, gradWidth, canvasHeight, bgColor);
+    // Memudar halus sampai warna latar tepat di tepi gambar
+    const fade = ctx.createLinearGradient(imageWidth - 360, 0, imageWidth, 0);
+    fade.addColorStop(0, bgColor + "00");
+    fade.addColorStop(1, bgColor + "ff");
+    ctx.fillStyle = fade;
+    ctx.fillRect(imageWidth - 360, 0, 361, height);
 
-    // 4. Accent vertical bar
-    const barY = (canvasHeight - accentBar.height) / 2;
     ctx.fillStyle = accentColor;
-    ctx.fillRect(accentBar.x, barY, accentBar.width, accentBar.height);
+    ctx.fillRect(textX - 30, 70, 6, height - 140);
 
-    // 5. Character name (bold, yellow)
-    withShadow(ctx, () => {
-      ctx.font = F(font.character, true);
-      ctx.fillStyle = settings.textColor.character;
-      ctx.textBaseline = "top";
-      ctx.textAlign = "left";
-      ctx.fillText(character, textX, layout.characterY);
-    });
+    ctx.textBaseline = "top";
+    ctx.textAlign = "left";
+    fitText(ctx, character, 66, 62, true, accentColor);
+    fitText(ctx, anime, 142, 38, true, "#ffffff");
+    if (episode) fitText(ctx, /^\d+$/.test(episode) ? `Episode ${episode}` : episode, 196, 28, false, "#aaaaaa");
 
-    // 6. Anime title (bold, white)
-    withShadow(ctx, () => {
-      ctx.font = F(font.anime, true);
-      ctx.fillStyle = settings.textColor.anime;
-      ctx.textBaseline = "top";
-      ctx.textAlign = "left";
-      ctx.fillText(anime, textX, layout.animeY);
-    });
-
-    // 7. Episode (normal, grey)
-    withShadow(ctx, () => {
-      ctx.font = F(font.episode, false);
-      ctx.fillStyle = settings.textColor.episode;
-      ctx.textBaseline = "top";
-      ctx.textAlign = "left";
-      ctx.fillText(episode, textX, layout.episodeY);
-    });
-
-    // 8. Divider line
     ctx.fillStyle = "#444444";
-    ctx.fillRect(textX, layout.dividerY, 960, 2);
+    ctx.fillRect(textX, 250, textWidth, 2);
 
-    // 9. "QUOTES" label (bold)
-    withShadow(ctx, () => {
-      ctx.font = F(font.label, true);
-      ctx.fillStyle = settings.textColor.label;
-      ctx.textBaseline = "top";
-      ctx.textAlign = "left";
-      ctx.fillText("QUOTES", textX, layout.labelY);
-    });
+    ctx.font = F(36, false);
+    ctx.fillStyle = "#eeeeee";
+    wrapText(ctx, quotes, textWidth, maxLines).forEach((line, i) => ctx.fillText(line, textX, 280 + i * 50));
 
-    // 10. Quotes text (normal, wrapped)
-    const lines = wrapText(quotes, quotesMaxChars, quotesMaxLines);
-    for (let i = 0; i < lines.length; i++) {
-      const y = layout.quotesStartY + i * layout.quotesLineHeight;
-      withShadow(ctx, () => {
-        ctx.font = F(font.quotes, false);
-        ctx.fillStyle = settings.textColor.quotes;
-        ctx.textBaseline = "top";
-        ctx.textAlign = "left";
-        ctx.fillText(lines[i], textX, y);
-      });
-    }
-
-    // 11. Output as PNG
     res.setHeader("Content-Type", "image/png");
     res.send(canvas.toBuffer("image/png"));
-
   } catch (err) {
     console.error("[quotesanime handler]", err);
     res.status(500).json({ error: err.message });
